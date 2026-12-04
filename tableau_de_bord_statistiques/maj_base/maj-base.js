@@ -278,7 +278,10 @@
       var res2 = E.compare(r.records, E.toRecords(sp), { years: state.years, columns: cols, keyCol: KEY });
       $('applyMsg').textContent = 'Terminé : ' + fmt(nb) + ' ' + a.done + ' (' + n + ' opération(s) GRIST, annulables dans l’historique de GRIST). Reste à traiter : ' + fmt(res2.stats.modified) + ' mise(s) à jour, ' + fmt(res2.stats.added) + ' ajout(s), ' + fmt(res2.stats.removed) + ' suppression(s) — ce qui n’a pas été retenu ou relève d’un autre onglet.';
       state.G = r.records; state.res = res2; buildItems(); render();
-      if (opts && typeof opts.onApplied === 'function') opts.onApplied({ kind: kind, count: nb, years: state.years.slice(), exportDate: exportDate(state.sFile && state.sFile.name) });
+      if (opts && typeof opts.onApplied === 'function') {
+        try { await opts.onApplied({ kind: kind, count: nb, years: state.years.slice(), exportDate: exportDate(state.sFile && state.sFile.name) }); }
+        catch (e) { $('applyMsg').textContent += ' Attention : la date de mise à jour n’a pas pu être enregistrée dans la table PARAMETRES (' + (e.message || e) + ').'; }
+      }
     } catch (e) { $('applyMsg').className = 'mb-status bad'; $('applyMsg').textContent = 'Échec : ' + (e.message || e) + ' — vérifier l’état de la table ; l’historique de GRIST permet d’annuler les opérations déjà passées.'; renderActions(); }
   }
 

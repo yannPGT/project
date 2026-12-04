@@ -15,7 +15,7 @@
 - Le bouton d'application s'adapte à l'onglet affiché et ne traite que celui-ci : « Appliquer les mises à jour », « Ajouter les nouvelles fiches », « Supprimer les fiches de GRIST » (onglet « Absentes de SYNAPSE »), « Supprimer les squelettes de GRIST ».
 - Confirmation propre à chaque action ; les choix déjà faits dans les autres onglets sont conservés après une application.
 - Rapport CSV : colonne « Champs retenus » ajoutée.
-- En-tête : la date de mise à jour de la base (et celle de l'export SYNAPSE lue dans le nom du fichier) s'affiche sous « Statistiques des exercices » ; elle est enregistrée dans les options du widget après chaque application réussie et visible de tous les lecteurs du document.
+- En-tête : la date de mise à jour de la base (et celle de l'export SYNAPSE lue dans le nom du fichier) s'affiche sous « Statistiques des exercices » ; elle est enregistrée dans la table PARAMETRES (colonne « Valeur », lignes DATE_MAJ_BDD et DATE_EXPORT_SYNAPSE) après chaque application réussie, et relue à chaque ouverture du widget.
 
 ## V2.0 — 19 octobre 2026
 
