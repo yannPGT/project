@@ -9,6 +9,13 @@
 - Convention proposée, à valider lors d’une évolution : V2.1 pour une évolution fonctionnelle compatible ; V3.0 pour une refonte majeure. Les corrections peuvent rester dans la version courante selon validation.
 - Le paramètre URL `?v=...` est un repère de cache indépendant du numéro de version fonctionnelle.
 
+## Onglet « Mise à jour base GRIST » : choix des corrections et boutons par onglet — 4 décembre 2026 (V2.0 conservée)
+
+- Mises à jour : chaque fiche peut être décochée (aucune écriture) et, fiche par fiche, chaque champ peut être réglé sur « Valeur SYNAPSE » ou « Conserver GRIST » ; seuls les champs retenus sont écrits.
+- Le bouton d'application s'adapte à l'onglet affiché et ne traite que celui-ci : « Appliquer les mises à jour », « Ajouter les nouvelles fiches », « Supprimer les fiches de GRIST » (onglet « Absentes de SYNAPSE »), « Supprimer les squelettes de GRIST ».
+- Confirmation propre à chaque action ; les choix déjà faits dans les autres onglets sont conservés après une application.
+- Rapport CSV : colonne « Champs retenus » ajoutée.
+
 ## V2.0 — 19 octobre 2026
 
 - Établissement de la version actuellement présente dans le dépôt comme référence V2.0.
