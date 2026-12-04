@@ -82,3 +82,5 @@ const calls=[];(async()=>{
  assert.equal(calls[0][0][0],'BulkAddRecord');
  console.log('maj-base : choix par onglet, par fiche et par champ vérifiés.');
 })().catch(e=>{console.error(e);process.exit(1)});
+const ed=sandbox.window.MajBase._internals.exportDate;
+assert.equal(ed('export_exercices_2026-12-04.csv'),'2026-12-04');assert.equal(ed('export_20261204.csv'),'2026-12-04');assert.equal(ed('export.csv'),null);assert.equal(ed('x_2026-13-40.csv'),null);
