@@ -64,3 +64,13 @@
 - Tableaux existants conservés dans « Voir la comparaison chiffrée », replié par défaut. Infobulles avec exercices et dates ; détails financiers avec montants ; PCS/PICS conservant leur périmètre organisateur ou joueur.
 - Styles réservés à ce composant. Aucun changement des autres parties du widget, des formules de calcul ni du démarrage Grist.
 - Vérification : audit statistique, infobulles et connexion ; tests du dashboard, contrôle automatique de l’absence de changement extérieur ; essais Chromium des sélecteurs et volets, filtrage département/année et rendu bureau/mobile réussis sur données synthétiques.
+
+## 4 décembre 2026 — Onglet « Mise à jour base GRIST » (V2.0 conservée)
+
+- Nouvel onglet de navigation, chargé à la première ouverture : aucun effet sur le démarrage du widget ni sur les calculs statistiques.
+- Compare un export CSV de SYNAPSE à la table BDD_SYNAPSE_2026 et aligne GRIST sur SYNAPSE (SYNAPSE fait foi) : mises à jour, ajouts, suppressions, pour une ou plusieurs années (2026 et 2027 par défaut ; un report d’une année suivie à l’autre est une simple mise à jour).
+- SYNAPSE n’exportant aucun identifiant, le rapprochement utilise la clé département + date + nom + type, puis la similarité (nom proche, date décalée, squelettes de programmation). Les rapprochements incertains sont signalés « À valider ».
+- Revue obligatoire avant écriture : onglets par nature d’écart, détail champ par champ, cases à cocher, rapport CSV. Confirmation dans la page, opérations enregistrées séparément dans l’historique GRIST (annulation possible), relecture et contrôle après écriture, puis rechargement des statistiques.
+- Les colonnes de formule, de type référence ou de type non géré ne sont jamais écrites ; elles sont listées. Avertissement si plus de 25 % des fiches d’une année sont absentes de l’export.
+- Nouveaux fichiers : `maj_base/synapse-engine.js` (moteur sans dépendance) et `maj_base/maj-base.js` (interface et connecteur GRIST). Test : `node tableau_de_bord_statistiques/tests/maj-base.cjs` (données synthétiques).
+- Vérification : tests existants inchangés et réussis ; essai Chromium du widget complet avec GRIST simulé (lecture des 12 tables, ouverture de l’onglet, comparaison 2026-2027, application, rechargement). Non essayé sur le document GRIST réel : à valider sur une copie avant usage.
