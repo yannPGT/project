@@ -260,6 +260,12 @@
     var ids = {}; p.updates.concat(p.removes).forEach(function (x) { ids[x.g[KEY]] = 1; });
     return E.toCSV([KEY].concat(state.res.columns), state.G.filter(function (g) { return ids[g[KEY]]; }));
   }
+  /* Date de l'export SYNAPSE lue dans le nom du fichier (export_exercices_2026-12-04.csv ou 20261204) ; null sinon */
+  function exportDate(name) {
+    var m = /(20\d{2})[-_.]?(\d{2})[-_.]?(\d{2})/.exec(String(name || ''));
+    if (!m) return null; var mo = +m[2], d = +m[3];
+    return mo >= 1 && mo <= 12 && d >= 1 && d <= 31 ? m[1] + '-' + m[2] + '-' + m[3] : null;
+  }
   async function applyGrist() {
     var kind = state.pending, a = ACT[kind], p = planFor(kind), btn = $('apply'), nb = p.updates.length + p.adds.length + p.removes.length;
     btn.disabled = true; $('confirmBox').hidden = true;
@@ -272,7 +278,7 @@
       var res2 = E.compare(r.records, E.toRecords(sp), { years: state.years, columns: cols, keyCol: KEY });
       $('applyMsg').textContent = 'Terminé : ' + fmt(nb) + ' ' + a.done + ' (' + n + ' opération(s) GRIST, annulables dans l’historique de GRIST). Reste à traiter : ' + fmt(res2.stats.modified) + ' mise(s) à jour, ' + fmt(res2.stats.added) + ' ajout(s), ' + fmt(res2.stats.removed) + ' suppression(s) — ce qui n’a pas été retenu ou relève d’un autre onglet.';
       state.G = r.records; state.res = res2; buildItems(); render();
-      if (opts && typeof opts.onApplied === 'function') opts.onApplied();
+      if (opts && typeof opts.onApplied === 'function') opts.onApplied({ kind: kind, count: nb, years: state.years.slice(), exportDate: exportDate(state.sFile && state.sFile.name) });
     } catch (e) { $('applyMsg').className = 'mb-status bad'; $('applyMsg').textContent = 'Échec : ' + (e.message || e) + ' — vérifier l’état de la table ; l’historique de GRIST permet d’annuler les opérations déjà passées.'; renderActions(); }
   }
 
@@ -343,6 +349,6 @@
       if (root === el) return; root = el; opts = options || {}; GA.api = opts.docApi;
       root.innerHTML = html(); bind();
     },
-    _internals: { GA: GA, state: state, planFor: planFor, buildItems: buildItems, applied: applied }
+    _internals: { exportDate: exportDate, GA: GA, state: state, planFor: planFor, buildItems: buildItems, applied: applied }
   };
 })();
