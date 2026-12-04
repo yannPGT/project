@@ -934,22 +934,23 @@ async function syncYearChoice(year){
 const PARAM_TABLE='PARAMETRES',PARAM_KEYS={at:['MAJ_BDD','DATE_MAJ_BDD'],exp:['EXPORT_SYNAPSE','DATE_EXPORT_SYNAPSE']};
 const pnorm=v=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'');
 function fmtDay(v){if(!v)return'';const fr=/^(\d{2})\/(\d{2})\/(\d{4})$/.exec(String(v));if(fr)v=fr[3]+'-'+fr[2]+'-'+fr[1];const d=/^\d{4}-\d{2}-\d{2}$/.test(v)?new Date(v+'T12:00:00Z'):new Date(v);return isNaN(d)?'':d.toLocaleDateString('fr-FR',{timeZone:'Europe/Paris',day:'2-digit',month:'2-digit',year:'numeric'})}
-function renderDataDate(info){const el=$('dataDate');if(!el)return;const at=fmtDay(info&&info.at);if(!at){el.hidden=true;el.textContent='';return}const ex=fmtDay(info.exportDate);el.textContent='Base mise à jour le '+at+(ex?' · export SYNAPSE du '+ex:'');el.hidden=false}
+function renderDataDate(info,err){const el=$('dataDate');if(!el)return;const at=fmtDay(info&&info.at);if(!at){if(err||(info&&info.empty)){el.textContent='Date de mise à jour non lue : '+(err?(err.message||err):'ligne MAJ_BDD absente ou vide de PARAMETRES');el.hidden=false}else{el.hidden=true;el.textContent=''}return}const ex=fmtDay(info.exportDate);el.textContent='Base mise à jour le '+at+(ex?' · export SYNAPSE du '+ex:'');el.hidden=false}
 async function paramTable(){
  const tabs=await grist.docApi.fetchTable('_grist_Tables'),ix=(tabs.tableId||[]).indexOf(PARAM_TABLE);
  if(ix<0)throw new Error('table '+PARAM_TABLE+' introuvable');
  const tid=tabs.id[ix],c=await grist.docApi.fetchTable('_grist_Tables_column'),cols=[];
  (c.id||[]).forEach((_,i)=>{if(c.parentId[i]===tid&&String(c.colId[i]).indexOf('gristHelper_')!==0)cols.push({id:c.colId[i],label:c.label[i],type:c.type[i],formula:c.isFormula[i]})});
- const val=cols.find(x=>pnorm(x.id)==='valeur'||pnorm(x.label)==='valeur');
- if(!val)throw new Error('colonne « Valeur » introuvable dans '+PARAM_TABLE);
- const others=cols.filter(x=>x!==val&&!x.formula&&/^(Text|Choice|Any)$/.test(x.type));
- const key=others.find(x=>/param|cle|nom|libell|code|champ/.test(pnorm(x.id)+pnorm(x.label)))||others[0];
- if(!key)throw new Error('colonne de désignation des paramètres introuvable dans '+PARAM_TABLE);
+ const data=cols.filter(x=>!x.formula&&x.id!=='id');
+ const key=data.find(x=>/^(Text|Choice|Any)$/.test(x.type)&&/param|cle|nom|libell|code|champ/.test(pnorm(x.id)+pnorm(x.label)))||data.find(x=>/^(Text|Choice|Any)$/.test(x.type));
+ if(!key)throw new Error('colonne de désignation des paramètres introuvable (colonnes : '+cols.map(x=>x.id).join(', ')+')');
+ const rest=data.filter(x=>x!==key);
+ const val=rest.find(x=>pnorm(x.id)==='valeur'||pnorm(x.label)==='valeur')||rest.find(x=>/maj|date|valeur/.test(pnorm(x.id)+pnorm(x.label)))||rest[0];
+ if(!val)throw new Error('colonne « Valeur » introuvable (colonnes : '+cols.map(x=>x.id).join(', ')+')');
  const t=await grist.docApi.fetchTable(PARAM_TABLE);
  return{key:key.id,val:val.id,type:val.type,t,find:names=>(t.id||[]).findIndex((_,i)=>[].concat(names).some(n=>pnorm(t[key.id][i])===pnorm(n)))}
 }
 function paramRead(m,v){if(v==null||v==='')return'';if(/^Date/.test(m.type)&&typeof v==='number')return new Date(v*1000).toISOString().slice(0,10);return String(v)}
-async function loadDataDate(){try{const m=await paramTable(),g=n=>{const i=m.find(n);return i<0?'':paramRead(m,m.t[m.val][i])};renderDataDate({at:g(PARAM_KEYS.at),exportDate:g(PARAM_KEYS.exp)})}catch(e){renderDataDate(null);console.warn('Date de mise à jour non lue :',e)}}
+async function loadDataDate(){try{const m=await paramTable(),g=n=>{const i=m.find(n);return i<0?'':paramRead(m,m.t[m.val][i])};renderDataDate({at:g(PARAM_KEYS.at),exportDate:g(PARAM_KEYS.exp),empty:true})}catch(e){renderDataDate(null,e);console.warn('Date de mise à jour non lue :',e)}}
 async function saveDataDate(applied){
  const m=await paramTable(),today=new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Paris'});
  const conv=v=>{if(/^Date/.test(m.type))return v?Date.UTC(+v.slice(0,4),+v.slice(5,7)-1,+v.slice(8,10))/1000:null;return v?v.slice(8,10)+'/'+v.slice(5,7)+'/'+v.slice(0,4):''};
