@@ -278,6 +278,7 @@ html,body{font:14px/1.55 Marianne,Arial,sans-serif;background:var(--bg)}
 <button type="button" id="tabZone" data-view="zone">Vue zonale</button>
 <button type="button" id="tabComparison" data-view="comparison">Comparaison des années</button>
 <button type="button" id="tabProgramming" data-view="programming">Programmation des exercices</button>
+<button type="button" id="tabUpdate" data-view="update">Mise à jour base GRIST</button>
 </nav><p class="detail-note" id="statisticsScope" role="status"></p><section class="view" id="viewGeneral">
 <div class="overview-title"><h2>Vue d’ensemble</h2><span id="selectionLabel"></span></div>
 <section class="overdue-overview" aria-labelledby="overdueTitle">
@@ -347,6 +348,7 @@ html,body{font:14px/1.55 Marianne,Arial,sans-serif;background:var(--bg)}
 <p id="programmingStatus" role="status" aria-live="polite"></p>
 </div><div class="detail-panel" id="programmingPreview" aria-live="polite"></div>
 </section>
+<section class="view" id="viewUpdate" hidden aria-labelledby="mbHeading"><div class="empty">Chargement du module de mise à jour…</div></section>
 <section class="view" id="viewComparison" hidden>
  <div class="detail-heading"><h2>Comparaison des années</h2><p>Évolution de l’activité des exercices entre 2024 et 2026, par grands domaines.</p></div>
  <div class="compare-key" aria-label="Lecture des tendances"><span><b class="trend up">▲</b> Hausse</span><span><b class="trend down">▼</b> Baisse</span><span><b class="trend stable">→</b> Stable</span><span class="compare-key-partial">2026 : année en cours, écarts provisoires</span></div>
@@ -1478,18 +1480,33 @@ function requestComparison(){
  },0);
 }
 window.requestComparison=requestComparison;
+// Onglet « Mise à jour base GRIST » : module chargé à la première ouverture (aucun effet sur le démarrage du widget).
+let updateTabLoading=null;
+function loadScriptOnce(src){return new Promise((resolve,reject)=>{const el=document.createElement('script');el.src=src;el.onload=resolve;el.onerror=()=>reject(new Error('Fichier introuvable : '+src));document.head.appendChild(el)})}
+async function updateTabInit(){
+ const host=$('viewUpdate');
+ try{
+  if(!window.MajBase){
+   if(!updateTabLoading)updateTabLoading=(async()=>{await loadScriptOnce('maj_base/synapse-engine.js');await loadScriptOnce('maj_base/maj-base.js')})().finally(()=>{updateTabLoading=null});
+   await updateTabLoading;
+  }
+  if(!window.grist||!grist.docApi)throw new Error('API Grist indisponible : ouvrir le widget dans le document Grist, accès complet requis.');
+  MajBase.mount(host,{docApi:grist.docApi,onApplied:()=>{S.planCountCache=null;S.exerciseCountCache=null;refresh()}});
+ }catch(error){host.innerHTML='<div class="empty">Module de mise à jour indisponible : '+esc(error?.message||error)+'</div>'}
+}
 async function showUnifiedPage(page){
- if(!['general','department','zone','comparison','programming'].includes(page))return;
+ if(!['general','department','zone','comparison','programming','update'].includes(page))return;
  unifiedPage=page;
- $('statisticsScope').hidden=page==='programming';
- document.querySelector('.masthead .selectors').hidden=page==='programming';
- for(const name of ['general','department','zone','comparison','programming']){
+ $('statisticsScope').hidden=page==='programming'||page==='update';
+ document.querySelector('.masthead .selectors').hidden=page==='programming'||page==='update';
+ for(const name of ['general','department','zone','comparison','programming','update']){
    $('view'+name[0].toUpperCase()+name.slice(1)).hidden=name!==page;
    const tab=$('tab'+name[0].toUpperCase()+name.slice(1));
    tab.classList.toggle('active',name===page);
    if(name===page)tab.setAttribute('aria-current','page');else tab.removeAttribute('aria-current');
  }
  if(page==='programming'){programmingInit();return}
+ if(page==='update'){updateTabInit();return}
  if(page==='general'){requestAnimationFrame(()=>{S.deptMap?.invalidateSize({pan:false});S.emizMap?.invalidateSize({pan:false})});return}
  if(page==='comparison'){requestComparison();if(comparePresentation==='report')requestAnimationFrame(()=>renderAnnualMaps());return}
  try{
@@ -1510,6 +1527,7 @@ async function showUnifiedPage(page){
 }
 function renderUnifiedDetails(){
  if(unifiedPage==='programming'){programmingInit();return}
+ if(unifiedPage==='update')return;
  if(!S.ind.length||unifiedPage==='general')return;
  if(unifiedPage==='department')renderDepartmentDetail();
  if(unifiedPage==='zone')renderZoneDetail();
