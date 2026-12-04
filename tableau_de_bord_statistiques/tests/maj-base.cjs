@@ -48,3 +48,37 @@ assert.equal(GA.toText(['L','A','B'],'ChoiceList'),'A,B');assert.deepEqual(n(GA.
 assert.equal(GA.fromText('','Numeric'),null);assert.equal(GA.fromText('7.0','Numeric'),7);
 assert.equal(GA.unsupported('Ref:NIVEAUX'),true);assert.equal(GA.unsupported('Text'),false);
 console.log('maj-base : rapprochement, multi-années, clés, CSV et conversions GRIST vérifiés.');
+
+// Choix par onglet et par champ
+const I=sandbox.window.MajBase._internals,st=I.state;
+const gm={byLabel:{}};col.forEach(c=>{gm.byLabel[c]={colId:c.replace(/\W/g,'_'),type:c==='Date'?'Date':c==='Nombre de plastrons'||c==='Financement demandé'?'Numeric':'Text'}});
+gm.byLabel.Cle_SYNCHRO={colId:'Cle_SYNCHRO',type:'Text'};st.gristMeta=gm;st.res=n(r)&&r;st.items=[];
+G.forEach((x,i)=>{x.__id=i+1});
+const r2=E.compare(G,S,{years:[2026,2027],columns:col,keyCol:'Cle_SYNCHRO'});st.res=r2;I.buildItems();
+assert.deepEqual(n(Object.keys(I.planFor('update'))),['updates','adds','removes']);
+const ups=I.planFor('update').updates;assert.ok(ups.length>=3);
+assert.equal(I.planFor('add').adds.length,2);assert.equal(I.planFor('remove').removes.length,1);assert.equal(I.planFor('stub').removes.length,1);
+assert.equal(I.planFor('add').updates.length+I.planFor('add').removes.length,0,'un onglet n’applique que ses propres éléments');
+// ne pas mettre à jour une fiche, ou conserver GRIST pour un champ
+const it2=st.items.find(i=>i.kind==='update'&&i.p.g.Cle_SYNCHRO==='2');it2.on=false;
+assert.ok(!I.planFor('update').updates.some(u=>u.g.Cle_SYNCHRO==='2'),'fiche décochée : non mise à jour');
+it2.on=true;it2.keep['État']=true;
+assert.ok(!I.planFor('update').updates.some(u=>u.g.Cle_SYNCHRO==='2'),'seul champ conservé : fiche sans écriture');
+const it7=st.items.find(i=>i.kind==='update'&&i.p.g.Cle_SYNCHRO==='7');assert.ok(it7.p.diffs.length>=2);
+it7.keep[it7.p.diffs[0].col]=true;
+const u7=I.planFor('update').updates.find(u=>u.g.Cle_SYNCHRO==='7');assert.equal(u7.cols.length,it7.p.diffs.length-1);
+assert.equal(u7.s[it7.p.diffs[0].col],it7.p.g[it7.p.diffs[0].col],'champ conservé = valeur GRIST');
+// écriture : actions regroupées par jeu de champs, hors champs conservés
+const calls=[];(async()=>{
+ const nOps=await GA.apply({applyUserActions:async a=>{calls.push(a)}},I.planFor('update'));
+ assert.equal(calls.length,1,'un seul envoi, annulable en bloc');
+ const acts=calls[0];assert.ok(acts.every(a=>a[0]==='BulkUpdateRecord'));
+ const a7=acts.find(a=>a[2].includes(7)),kc=gm.byLabel[it7.p.diffs[0].col].colId;
+ assert.ok(!(kc in a7[3]),'le champ conservé n’est pas écrit');assert.ok(gm.byLabel['Nom'].colId in a7[3]);
+ assert.ok(!acts.some(a=>a[2].includes(2)),'fiche sans champ retenu : aucune écriture');
+ calls.length=0;await GA.apply({applyUserActions:async a=>{calls.push(a)}},I.planFor('remove'));
+ assert.deepEqual(n(calls[0]),[['BulkRemoveRecord','BDD_SYNAPSE_2026',[4]]]);
+ calls.length=0;await GA.apply({applyUserActions:async a=>{calls.push(a)}},I.planFor('add'));
+ assert.equal(calls[0][0][0],'BulkAddRecord');
+ console.log('maj-base : choix par onglet, par fiche et par champ vérifiés.');
+})().catch(e=>{console.error(e);process.exit(1)});
