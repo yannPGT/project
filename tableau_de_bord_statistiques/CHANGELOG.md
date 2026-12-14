@@ -2,12 +2,20 @@
 
 ## Règle de versionnage
 
-- La version de référence est **V2.0**, établie le 19 octobre 2026.
+- La version de référence est **V2.1**, validée le 14 décembre 2026 (V2.0 : 19 octobre 2026).
 - Chaque modification est tracée dans les commits GitHub.
 - Le numéro affiché ne change qu’après validation explicite de Yannick. Une modification du code n’entraîne donc pas automatiquement une nouvelle version.
 - Après chaque modification, proposer si nécessaire le maintien du numéro ou son évolution ; consigner ici toute évolution validée avec sa date et les changements associés.
 - Convention proposée, à valider lors d’une évolution : V2.1 pour une évolution fonctionnelle compatible ; V3.0 pour une refonte majeure. Les corrections peuvent rester dans la version courante selon validation.
 - Le paramètre URL `?v=...` est un repère de cache indépendant du numéro de version fonctionnelle.
+
+## V2.1 — 14 décembre 2026
+
+Évolution fonctionnelle compatible, validée par Yannick. Elle regroupe, depuis la V2.0 :
+- l’onglet « Mise à jour base GRIST » et la date de mise à jour de la base dans l’en-tête ;
+- le regroupement des territoires ultramarins sans zone sous leur département ou collectivité ;
+- la vue zonale « Activité outre-mer » et la comparaison outre-mer ;
+- le décompte des exercices joués.
 
 ## Comparaison des années : activité outre-mer — 14 décembre 2026 (V2.0 conservée)
 
