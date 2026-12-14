@@ -419,9 +419,14 @@ function yearOf(r){
   return '';
 }
 function adminOf(v){const id=refId(v);if(id!=null&&S.adminById.has(id))return S.adminById.get(id);const s=text(v);return S.admins.find(a=>text(cell(a,['Niveau_administratif','Zone']))===s)||null}
-function territoryName(r){const raw=cell(r,['Niveau_administratif','Departement','Territoire']);const a=adminOf(raw);return text(cell(a,['Niveau_administratif']))||text(raw)}
+/* Territoires d'outre-mer sans zone de défense : SYNAPSE les saisit parfois au niveau « zone » (ex. ZD-GUYANE en 2026) ; ils sont comptés comme départements et collectivités, sous leur libellé territorial. */
+const SANS_ZONE=[['ZD-SAINT-PIERRE-ET-MIQUELON','975 - Saint Pierre et Miquelon'],['ZD-POLYNESIE','987 - Polynésie-Française'],['ZD-CALEDONIE','988 - Nouvelle-Calédonie'],['ZD-GUYANE','973 - Guyane']];
+function sansZoneName(n){const u=String(n||'').toUpperCase().trim();const h=SANS_ZONE.find(([k])=>u.startsWith(k));return h?h[1]:''}
+function territoryName(r){const raw=cell(r,['Niveau_administratif','Departement','Territoire']);const a=adminOf(raw);const n=text(cell(a,['Niveau_administratif']))||text(raw);return sansZoneName(n)||n}
+function isSansZone(r){return /^(973|975|987|988)\b/.test(territoryName(r).trim())}
 function territoryType(r){const raw=cell(r,['Type_niveau','Type niveau']);const a=adminOf(cell(r,['Niveau_administratif']));return text(raw)||text(cell(a,['Type_niveau','Type niveau']))}
-function isDepartment(r){const t=norm(territoryType(r));return t.includes('departement')||t.includes('collectivite')||t.includes('departementzone')||cell(r,['Est_departement_zone'])===true||cell(r,['Est_departement_zone'])===1}
+function isDepartmentByType(r){const t=norm(territoryType(r));return t.includes('departement')||t.includes('collectivite')||t.includes('departementzone')||cell(r,['Est_departement_zone'])===true||cell(r,['Est_departement_zone'])===1}
+function isDepartment(r){return isDepartmentByType(r)||isSansZone(r)}
 function isEmiz(r){const t=norm(territoryType(r));return t==='zone'||t==='emiz'||t.includes('zone')||t.includes('emiz')}
 function zoneCode(r){if(!r)return'';const known=['ZD-SAINT-PIERRE-ET-MIQUELON','ZD-SUD-OCEAN-INDIEN','ZD-SUD-OUEST','ZD-SUD-EST','ZD-POLYNESIE','ZD-CALEDONIE','ZD-ANTILLES','ZD-GUYANE','ZD-PARIS','ZD-NORD','ZD-OUEST','ZD-EST','ZD-SUD'];const zone=cell(r,['Zone']);const zoneAdmin=adminOf(zone);const src=[text(cell(r,['Cle_Annee_Zone'])),text(zone),text(cell(zoneAdmin,['Niveau_administratif']))].join(' ').toUpperCase();return known.find(z=>src.includes(z))||''}
 function zoneOf(r){const a=adminOf(cell(r,['Niveau_administratif']));const z=cell(r,['Zone']);const zr=adminOf(z);const label=text(cell(zr,['Niveau_administratif']))||text(z)||text(cell(a,['Zone']));return label.includes('|')?label.split('|').pop().trim():label}
@@ -526,7 +531,14 @@ function commandAlertExercises(kind='',year=S.year){return exerciseLedger(year).
 function territoryIndicators(year,kind){
  const ledger=exerciseLedger(year),cached=ledger.indicatorRows?.[kind];if(cached?.source===S.ind)return cached.rows;
  const matches=r=>kind==='dept'?isDepartment(r):!isExcludedEmizZone(r)&&territoryClass(r)==='emiz';
- const map=new Map(S.ind.filter(r=>yearOf(r)===String(year)&&matches(r)).map(r=>[territoryKey(r),r]));
+ const map=new Map();
+ for(const r of S.ind.filter(r=>yearOf(r)===String(year)&&matches(r))){
+  const k=territoryKey(r);
+  if(kind!=='dept'){map.set(k,r);continue}
+  const native=isDepartmentByType(r);
+  if(!native)r={...r,Type_niveau:'Collectivité',Objectif:4};
+  if(native||!map.has(k))map.set(k,r);
+ }
  for(const r of kind==='dept'?ledger.organizers.concat(departmentalPlanExercises(year)):ledger.organizers){
   if(territoryClass(r)!==kind||(kind==='emiz'&&isExcludedEmizZone(r)))continue;
   const key=territoryKey(r);if(!map.has(key))map.set(key,{...r,Annee:String(year),Type_niveau:kind==='dept'?'Département':'Zone',Objectif:kind==='dept'?4:2});
@@ -1720,9 +1732,41 @@ function renderDepartmentDetail(){
  const comments=[...new Set(moneyRows.map(x=>text(cell(x,['Commentaire_financement','Commentaire financement']))).filter(Boolean))];
  if(comments.length)$('detailDeptFinance').innerHTML+='<div class="subheading">Commentaires</div><ul>'+comments.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>';
 }
+const OM_VIEW_KEY='OUTRE-MER',OM_ZONES=['ZD-ANTILLES','ZD-SUD-OCEAN-INDIEN'];
+function isOverseasRow(r){const n=territoryName(r).trim(),u=n.toUpperCase();return /^(97\d|98\d)\b/.test(n)||OM_ZONES.some(z=>u.startsWith(z))}
+function zoneViewMode(overseas){
+ const heads={detailZoneMetrics:['Activité zonale et objectifs','Activité outre-mer et objectifs'],detailZoneDepartments:['Situation des départements','Situation des territoires et zones'],detailZoneFinance:['Financement de la zone','Financement de l’outre-mer'],detailZoneThemes:['Couverture thématique','Couverture thématique']};
+ for(const [id,[a,b]] of Object.entries(heads)){const h=$(id).parentElement.querySelector('h3');if(h)h.textContent=overseas?b:a}
+ $('detailZoneManual').closest('.detail-panel').hidden=overseas;
+ $('detailZoneFeedback').textContent='';
+}
+function renderOverseasDetail(){
+ const ds=departments().filter(isOverseasRow),zs=emizRows().filter(isOverseasRow);
+ for(const code of OM_ZONES){if(!zs.some(r=>norm(zoneCode(r))===norm(code))){const z=zoneStatFor(code);if(z)zs.push(z)}}
+ const items=ds.map(r=>({r,s:stat(r),level:'Département / collectivité'})).concat(zs.map(r=>({r,s:stat(r,'emiz'),level:'Zone (EMIZ)'})));
+ const sum=(list,k)=>list.reduce((a,x)=>a+x.s[k],0),dItems=items.filter(x=>x.level[0]==='D'),zItems=items.filter(x=>x.level[0]==='Z');
+ const realAll=sum(items,'real'),goalAll=sum(items,'goal'),reached=items.filter(x=>x.s.real>=x.s.goal).length,atRisk=items.filter(x=>x.s.forecast<x.s.goal).length,late=sum(items,'late');
+ const alerts=commandAlertExercises('dept').filter(isOverseasRow).length+commandAlertExercises('emiz').filter(isOverseasRow).length;
+ $('detailZoneMetrics').innerHTML=metric('Exercices réalisés',fmt(realAll),'Départements, collectivités et zones')+metric('dont départements et collectivités',fmt(sum(dItems,'real')))+metric('dont zones (EMIZ)',fmt(sum(zItems,'real')))+metric('Programmés',fmt(sum(items,'planned')))+metric('Annulés',fmt(sum(items,'cancel')))+metric('En retard',fmt(late))+metric('Objectifs cumulés',fmt(goalAll),'4 par territoire, 2 par zone')+metric('Atteinte cumulée',pct(realAll,goalAll)+' %')+metric('Entités à l’objectif',fmt(reached)+' / '+fmt(items.length))+metric('Alertes de la chaîne de commandement',fmt(alerts),'Exercices réalisés, comptés séparément');
+ $('detailZoneWatch').textContent=atRisk+' entité(s) sous l’objectif prévisionnel · '+fmt(late)+' exercice(s) en retard · périmètre : '+items.map(x=>territoryName(x.r).replace(/^ZD-/,'')).join(', ')+'.';
+ const sorted=items.slice().sort((a,b)=>Number(a.s.forecast>=a.s.goal)-Number(b.s.forecast>=b.s.goal)||territoryName(a.r).localeCompare(territoryName(b.r),'fr',{numeric:true}));
+ $('detailZoneDepartments').innerHTML='<div class="table-wrap"><table class="table"><thead><tr><th>Territoire</th><th>Niveau</th><th class="num">Réalisés</th><th class="num">Programmés</th><th class="num">Objectif</th><th>Situation</th></tr></thead><tbody>'+
+  sorted.map(({r,s,level})=>'<tr><td>'+esc(territoryName(r))+'</td><td>'+esc(level)+'</td><td class="num">'+fmt(s.real)+'</td><td class="num">'+fmt(s.planned)+'</td><td class="num">'+fmt(s.goal)+'</td><td>'+esc(s.real>=s.goal?'Atteint':s.forecast>=s.goal?'Prévu':'À atteindre')+'</td></tr>').join('')+'</tbody></table></div>';
+ const cover=(kind,rows)=>circularObjectives(kind).map(o=>{const done=rows.filter(r=>coverageState(objectiveCoverage(r,o))==='done').length;return '<div class="barline"><span title="'+esc(objectiveName(o))+'">'+esc(objectiveCode(o))+' — '+esc(objectiveName(o))+' ('+(kind==='dept'?'départements et collectivités':'zones')+')</span><span>'+fmt(done)+' / '+fmt(rows.length)+' couvert(s)</span></div>'}).join('');
+ $('detailZoneThemes').innerHTML=cover('dept',ds)+cover('emiz',zs)||'<div class="empty">Aucun objectif qualitatif actif pour cette année.</div>';
+ const deptEx=realizedExercises('dept').filter(isOverseasRow),zoneEx=realizedExercises('emiz').filter(isOverseasRow);
+ $('detailZoneRisks').innerHTML=totalBar('Exercices des départements et collectivités',grouped(deptEx,riskType))+totalBar('Exercices propres aux zones',grouped(zoneEx,riskType));
+ const moneyRows=financeSourceRows().filter(isOverseasRow),total=financeSummary(moneyRows);
+ const breakdown=(label,m)=>'<tr><td>'+label+'</td><td class="num">'+euro(m.asked)+'</td><td class="num">'+euro(m.received)+'</td><td class="num">'+euro(m.remaining)+'</td><td class="num">'+euro(m.waiting)+'</td><td class="num">'+euro(m.overdue)+'</td></tr>';
+ $('detailZoneFinance').innerHTML='<div class="metrics">'+financeMetrics(total)+'</div><div class="table-wrap"><table class="table"><thead><tr><th>Origine</th><th class="num">Demandé</th><th class="num">Reçu</th><th class="num">Restant à engager</th><th class="num">En attente de dépense</th><th class="num">En retard</th></tr></thead><tbody>'+
+  breakdown('Départements et collectivités',financeSummary(moneyRows.filter(x=>territoryClass(x)==='dept')))+breakdown('Zones (EMIZ)',financeSummary(moneyRows.filter(x=>territoryClass(x)==='emiz')))+'</tbody></table></div><div class="notice">'+esc(FINANCE_METHOD)+'</div>';
+}
 function renderZoneDetail(){
  const choices=emizRows().map(r=>({key:zoneCode(r),label:territoryName(r)})).filter(x=>x.key).sort((a,b)=>a.label.localeCompare(b.label,'fr'));
+ choices.push({key:OM_VIEW_KEY,label:'Activité outre-mer'});
  detailZoneCode=detailSelect($('detailZone'),choices,detailZoneCode);
+ const overseas=detailZoneCode===OM_VIEW_KEY;zoneViewMode(overseas);
+ if(overseas){renderOverseasDetail();return}
  const r=emizRows().find(x=>zoneCode(x)===detailZoneCode);
  if(!r)return;
  const data=stat(r,'emiz'),ds=departments().filter(x=>zoneCode(x)===detailZoneCode),own=realizedExercises('emiz').filter(x=>zoneCode(x)===detailZoneCode);
