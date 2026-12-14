@@ -12,6 +12,7 @@
 ## Comparaison des années : activité outre-mer — 14 décembre 2026 (V2.0 conservée)
 
 - Ajout : deux tableaux « Activité outre-mer » et « Risques des exercices réalisés outre-mer » dans la comparaison des années (2024 à 2026). Ils agrègent départements, collectivités et zones ultramarines : réalisés, programmés, annulés, entités à l’objectif, alertes de la chaîne de commandement, financement et risques, avec les tendances d’une année sur l’autre.
+- Ajout : nombre d’exercices joués (posture « joueur », hors alertes, non comptés dans les objectifs) dans la vue départementale, la vue zonale (métrique et colonne « Joués » du tableau des départements), la vue outre-mer et la comparaison outre-mer.
 
 ## Outre-mer sans zone et vue « Activité outre-mer » — 14 décembre 2026 (V2.0 conservée)
 
