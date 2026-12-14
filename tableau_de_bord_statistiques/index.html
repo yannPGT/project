@@ -511,10 +511,18 @@ function exerciseLedger(year=S.year){
   else if(state==='annule')entry.cancel++;
   byTerritory.set(key,entry);
  }
- const result={year:String(year),bdd:S.bdd,today,all,organizers,regular,realized,alerts,overdue,byTerritory,
+ const players=new Map();
+ for(const r of all.filter(r=>canonicalPosture(r)==='Joueur'&&!isCommandChainAlert(r))){
+  const key=territoryKey(r),entry=players.get(key)||{real:0,planned:0};
+  const state=exerciseStatus(r);if(state==='realise')entry.real++;else if(state==='programme')entry.planned++;
+  players.set(key,entry);
+ }
+ const result={year:String(year),bdd:S.bdd,today,all,organizers,regular,realized,alerts,overdue,byTerritory,players,
   unresolved:all.filter(r=>!canonicalPosture(r))};
  exerciseLedgerCache.set(year,result);return result;
 }
+function playerStat(key,year=S.year){return exerciseLedger(year).players.get(key)||{real:0,planned:0}}
+const PLAYER_NOTE='Posture joueur, hors alertes ; non comptés dans les objectifs';
 function realizedExercises(kind='',year=S.year){return exerciseLedger(year).realized.filter(r=>(!kind||territoryClass(r)===kind)&&!(territoryClass(r)==='emiz'&&isExcludedEmizZone(r)))}
 function departmentalPlanExercises(year=S.year){
  const ledger=exerciseLedger(year);
@@ -532,12 +540,11 @@ function territoryIndicators(year,kind){
  const ledger=exerciseLedger(year),cached=ledger.indicatorRows?.[kind];if(cached?.source===S.ind)return cached.rows;
  const matches=r=>kind==='dept'?isDepartment(r):!isExcludedEmizZone(r)&&territoryClass(r)==='emiz';
  const map=new Map();
- for(const r of S.ind.filter(r=>yearOf(r)===String(year)&&matches(r))){
-  const k=territoryKey(r);
-  if(kind!=='dept'){map.set(k,r);continue}
-  const native=isDepartmentByType(r);
-  if(!native)r={...r,Type_niveau:'Collectivité',Objectif:4};
-  if(native||!map.has(k))map.set(k,r);
+ for(const src of S.ind.filter(r=>yearOf(r)===String(year)&&matches(r))){
+  const k=territoryKey(src);
+  if(kind!=='dept'){map.set(k,src);continue}
+  const native=isDepartmentByType(src),row=native?src:{...src,Type_niveau:'Collectivité',Objectif:4};
+  if(native||!map.has(k))map.set(k,row);
  }
  for(const r of kind==='dept'?ledger.organizers.concat(departmentalPlanExercises(year)):ledger.organizers){
   if(territoryClass(r)!==kind||(kind==='emiz'&&isExcludedEmizZone(r)))continue;
@@ -1051,8 +1058,16 @@ function comparisonYear(year){
    return {code:objectiveCode(o),label:objectiveName(o),reported:evaluated.filter(x=>x!=='missing').length,
       done:evaluated.filter(x=>x==='done').length};
  });
+ const omDept=dept.filter(isOverseasRow),omZone=zone.filter(isOverseasRow),omItems=indicatorDept.filter(isOverseasRow).map(r=>[r,4]).concat(indicatorZone.filter(isOverseasRow).map(r=>[r,2]));
+ const omReal=exr=>exr.filter(r=>exerciseStatus(r)==='realise'),omMoney=money.filter(isOverseasRow),omRealRows=omReal(omDept).concat(omReal(omZone));
+ const om={dept:breakdown(omDept),zone:breakdown(omZone),
+   goals:omItems.length?{reached:omItems.filter(([r,g])=>(realByKey.get(territoryKey(r))||0)>=(number(cell(r,['Objectif','Objectif_annuel']))||g)).length,total:omItems.length}:null,
+   played:[...ledger.players.entries()].reduce((a,[k,v])=>a+(isOverseasKey(k)?v.real:0),0),
+   commandAlerts:commandAlertExercises('dept',year).filter(isOverseasRow).length+commandAlertExercises('emiz',year).filter(isOverseasRow).length,
+   riskCounts:grouped(omRealRows,riskType),typeCounts:grouped(omRealRows,exerciseType),
+   money:{available:omMoney.length>0,...financeSummary(omMoney)}};
  const result={
-   year,available:all.length>0,total:all.length,dept:dep,zone:zon,departmentGoals:objectiveStats(indicatorDept,4),
+   om,year,available:all.length>0,total:all.length,dept:dep,zone:zon,departmentGoals:objectiveStats(indicatorDept,4),
    zoneGoals:objectiveStats(indicatorZone,2),qualDept:goals('dept',indicatorDept),qualZone:goals('emiz',indicatorZone),
    typeCounts:grouped(portfolio,exerciseType),riskCounts:grouped(portfolio,riskType),
    planCounts:grouped(portfolio.filter(r=>planName(r)!=='Non renseigné'),planName),
@@ -1456,6 +1471,19 @@ function renderComparison(){
      {label:'Départements à l’objectif annuel',value:d=>d.departmentGoals?share(d.departmentGoals.reached,d.departmentGoals.total):null,measure:d=>d.departmentGoals&&d.departmentGoals.total?pct(d.departmentGoals.reached,d.departmentGoals.total):null,trendUnit:'pts'},
      {label:'Zones à l’objectif annuel',value:d=>d.zoneGoals?share(d.zoneGoals.reached,d.zoneGoals.total):null,measure:d=>d.zoneGoals&&d.zoneGoals.total?pct(d.zoneGoals.reached,d.zoneGoals.total):null,trendUnit:'pts'}
    ],data,'Objectifs quantitatifs affichés lorsque les indicateurs annuels existent dans Grist.'),
+   compareTable('Activité outre-mer',[
+     {label:'Départements et collectivités · réalisés',value:d=>fmt(d.om.dept.real)},
+     {label:'Zones (Antilles, Sud océan Indien) · réalisés',value:d=>fmt(d.om.zone.real)},
+     {label:'Total outre-mer · réalisés',value:d=>fmt(d.om.dept.real+d.om.zone.real)},
+     {label:'Programmés',value:d=>fmt(d.om.dept.planned+d.om.zone.planned)},
+     {label:'Annulés',value:d=>fmt(d.om.dept.cancel+d.om.zone.cancel)},
+     {label:'Entités à l’objectif annuel',value:d=>d.om.goals?share(d.om.goals.reached,d.om.goals.total):null,measure:d=>d.om.goals&&d.om.goals.total?pct(d.om.goals.reached,d.om.goals.total):null,trendUnit:'pts'},
+     {label:'Exercices joués (posture joueur)',value:d=>fmt(d.om.played)},
+     {label:'Alertes de la chaîne de commandement',value:d=>fmt(d.om.commandAlerts)},
+     {label:'Financement demandé',value:d=>d.om.money.available?euro(d.om.money.asked):null},
+     {label:'Financement reçu renseigné',value:d=>d.om.money.available?euro(d.om.money.received):null}
+   ],data,'Agrégat des départements, collectivités et zones ultramarines, y compris les territoires sans zone (Guyane, Polynésie française, Nouvelle-Calédonie, Saint-Pierre-et-Miquelon). Ces exercices sont aussi inclus dans les totaux départementaux et zonaux ci-dessus.'),
+   compareTable('Risques des exercices réalisés outre-mer',compareRanking('riskCounts',data.map(d=>({...d,riskCounts:d.om.riskCounts}))),data.map(d=>({...d,riskCounts:d.om.riskCounts}))),
    compareTable('Activité des exercices',[
      {label:'Départements · programmés',value:d=>fmt(d.dept.planned)},
      {label:'Départements · annulés',value:d=>fmt(d.dept.cancel)},
@@ -1719,7 +1747,7 @@ function renderDepartmentDetail(){
  const data=stat(r),ex=realizedExercises('dept').filter(x=>territoryKey(x)===detailDepartmentKey);
  territorialReportRefresh();
  $('detailDeptMetrics').innerHTML=metric('Exercices réalisés',fmt(data.real))+metric('Programmés',fmt(data.planned))+metric('Annulés',fmt(data.cancel))+metric('En retard',fmt(data.late))+metric('Objectif annuel',fmt(data.goal))+metric('Atteinte',pct(data.real,data.goal)+' %');
- $('detailDeptMetrics').innerHTML+=metric('Alertes de la chaîne de commandement',fmt(commandAlertExercises('dept').filter(x=>territoryKey(x)===detailDepartmentKey).length),'Exercices réalisés, comptés séparément');
+ $('detailDeptMetrics').innerHTML+=metric('Alertes de la chaîne de commandement',fmt(commandAlertExercises('dept').filter(x=>territoryKey(x)===detailDepartmentKey).length),'Exercices réalisés, comptés séparément')+metric('Exercices joués',fmt(playerStat(detailDepartmentKey).real),PLAYER_NOTE+' · '+fmt(playerStat(detailDepartmentKey).planned)+' programmé(s)');
  const implemented=departmentalPlanCounts(S.year,detailDepartmentKey);$('detailDeptMetrics').innerHTML+=metric('Exercices avec PCS',fmt(implemented.pcs),'Organisateur ou joueur · réalisés')+metric('Exercices avec PICS',fmt(implemented.pics),'Organisateur ou joueur · réalisés');
  $('detailDeptForecast').textContent='Prévision : '+fmt(data.forecast)+' / '+fmt(data.goal)+' · '+(data.real>=data.goal?'Objectif atteint':data.forecast>=data.goal?'Objectif prévu atteint':'Objectif à atteindre');
  const key=text(cell(r,['Cle_Annee_Niveau'])),objective=departmentExtras.find(x=>text(cell(x,['Cle_Annee_Niveau']))===key);
@@ -1733,6 +1761,7 @@ function renderDepartmentDetail(){
  if(comments.length)$('detailDeptFinance').innerHTML+='<div class="subheading">Commentaires</div><ul>'+comments.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>';
 }
 const OM_VIEW_KEY='OUTRE-MER',OM_ZONES=['ZD-ANTILLES','ZD-SUD-OCEAN-INDIEN'];
+function isOverseasKey(k){return /^code:(97\d|98\d)$/.test(k)||OM_ZONES.some(z=>k==='zone:'+z)}
 function isOverseasRow(r){const n=territoryName(r).trim(),u=n.toUpperCase();return /^(97\d|98\d)\b/.test(n)||OM_ZONES.some(z=>u.startsWith(z))}
 function zoneViewMode(overseas){
  const heads={detailZoneMetrics:['Activité zonale et objectifs','Activité outre-mer et objectifs'],detailZoneDepartments:['Situation des départements','Situation des territoires et zones'],detailZoneFinance:['Financement de la zone','Financement de l’outre-mer'],detailZoneThemes:['Couverture thématique','Couverture thématique']};
@@ -1746,12 +1775,13 @@ function renderOverseasDetail(){
  const items=ds.map(r=>({r,s:stat(r),level:'Département / collectivité'})).concat(zs.map(r=>({r,s:stat(r,'emiz'),level:'Zone (EMIZ)'})));
  const sum=(list,k)=>list.reduce((a,x)=>a+x.s[k],0),dItems=items.filter(x=>x.level[0]==='D'),zItems=items.filter(x=>x.level[0]==='Z');
  const realAll=sum(items,'real'),goalAll=sum(items,'goal'),reached=items.filter(x=>x.s.real>=x.s.goal).length,atRisk=items.filter(x=>x.s.forecast<x.s.goal).length,late=sum(items,'late');
+ const played=items.reduce((a,x)=>a+playerStat(territoryKey(x.r)).real,0);
  const alerts=commandAlertExercises('dept').filter(isOverseasRow).length+commandAlertExercises('emiz').filter(isOverseasRow).length;
- $('detailZoneMetrics').innerHTML=metric('Exercices réalisés',fmt(realAll),'Départements, collectivités et zones')+metric('dont départements et collectivités',fmt(sum(dItems,'real')))+metric('dont zones (EMIZ)',fmt(sum(zItems,'real')))+metric('Programmés',fmt(sum(items,'planned')))+metric('Annulés',fmt(sum(items,'cancel')))+metric('En retard',fmt(late))+metric('Objectifs cumulés',fmt(goalAll),'4 par territoire, 2 par zone')+metric('Atteinte cumulée',pct(realAll,goalAll)+' %')+metric('Entités à l’objectif',fmt(reached)+' / '+fmt(items.length))+metric('Alertes de la chaîne de commandement',fmt(alerts),'Exercices réalisés, comptés séparément');
+ $('detailZoneMetrics').innerHTML=metric('Exercices réalisés',fmt(realAll),'Départements, collectivités et zones')+metric('dont départements et collectivités',fmt(sum(dItems,'real')))+metric('dont zones (EMIZ)',fmt(sum(zItems,'real')))+metric('Programmés',fmt(sum(items,'planned')))+metric('Annulés',fmt(sum(items,'cancel')))+metric('En retard',fmt(late))+metric('Objectifs cumulés',fmt(goalAll),'4 par territoire, 2 par zone')+metric('Atteinte cumulée',pct(realAll,goalAll)+' %')+metric('Entités à l’objectif',fmt(reached)+' / '+fmt(items.length))+metric('Alertes de la chaîne de commandement',fmt(alerts),'Exercices réalisés, comptés séparément')+metric('Exercices joués',fmt(played),PLAYER_NOTE);
  $('detailZoneWatch').textContent=atRisk+' entité(s) sous l’objectif prévisionnel · '+fmt(late)+' exercice(s) en retard · périmètre : '+items.map(x=>territoryName(x.r).replace(/^ZD-/,'')).join(', ')+'.';
  const sorted=items.slice().sort((a,b)=>Number(a.s.forecast>=a.s.goal)-Number(b.s.forecast>=b.s.goal)||territoryName(a.r).localeCompare(territoryName(b.r),'fr',{numeric:true}));
- $('detailZoneDepartments').innerHTML='<div class="table-wrap"><table class="table"><thead><tr><th>Territoire</th><th>Niveau</th><th class="num">Réalisés</th><th class="num">Programmés</th><th class="num">Objectif</th><th>Situation</th></tr></thead><tbody>'+
-  sorted.map(({r,s,level})=>'<tr><td>'+esc(territoryName(r))+'</td><td>'+esc(level)+'</td><td class="num">'+fmt(s.real)+'</td><td class="num">'+fmt(s.planned)+'</td><td class="num">'+fmt(s.goal)+'</td><td>'+esc(s.real>=s.goal?'Atteint':s.forecast>=s.goal?'Prévu':'À atteindre')+'</td></tr>').join('')+'</tbody></table></div>';
+ $('detailZoneDepartments').innerHTML='<div class="table-wrap"><table class="table"><thead><tr><th>Territoire</th><th>Niveau</th><th class="num">Réalisés</th><th class="num">Programmés</th><th class="num">Joués</th><th class="num">Objectif</th><th>Situation</th></tr></thead><tbody>'+
+  sorted.map(({r,s,level})=>'<tr><td>'+esc(territoryName(r))+'</td><td>'+esc(level)+'</td><td class="num">'+fmt(s.real)+'</td><td class="num">'+fmt(s.planned)+'</td><td class="num">'+fmt(playerStat(territoryKey(r)).real)+'</td><td class="num">'+fmt(s.goal)+'</td><td>'+esc(s.real>=s.goal?'Atteint':s.forecast>=s.goal?'Prévu':'À atteindre')+'</td></tr>').join('')+'</tbody></table></div>';
  const cover=(kind,rows)=>circularObjectives(kind).map(o=>{const done=rows.filter(r=>coverageState(objectiveCoverage(r,o))==='done').length;return '<div class="barline"><span title="'+esc(objectiveName(o))+'">'+esc(objectiveCode(o))+' — '+esc(objectiveName(o))+' ('+(kind==='dept'?'départements et collectivités':'zones')+')</span><span>'+fmt(done)+' / '+fmt(rows.length)+' couvert(s)</span></div>'}).join('');
  $('detailZoneThemes').innerHTML=cover('dept',ds)+cover('emiz',zs)||'<div class="empty">Aucun objectif qualitatif actif pour cette année.</div>';
  const deptEx=realizedExercises('dept').filter(isOverseasRow),zoneEx=realizedExercises('emiz').filter(isOverseasRow);
@@ -1772,11 +1802,11 @@ function renderZoneDetail(){
  const data=stat(r,'emiz'),ds=departments().filter(x=>zoneCode(x)===detailZoneCode),own=realizedExercises('emiz').filter(x=>zoneCode(x)===detailZoneCode);
  const reached=ds.filter(x=>stat(x).real>=stat(x).goal).length,atRisk=ds.filter(x=>stat(x).forecast<stat(x).goal).length,departmentLate=ds.reduce((sum,x)=>sum+stat(x).late,0);
  $('detailZoneMetrics').innerHTML=metric('Exercices zonaux réalisés',fmt(data.real))+metric('Programmés',fmt(data.planned))+metric('Annulés',fmt(data.cancel))+metric('En retard',fmt(data.late))+metric('Objectif EMIZ',fmt(data.goal))+metric('Départements à l’objectif',fmt(reached)+' / '+fmt(ds.length));
- $('detailZoneMetrics').innerHTML+=metric('Alertes de la chaîne de commandement',fmt(commandAlertExercises('emiz').filter(x=>zoneCode(x)===detailZoneCode).length),'Exercices réalisés, comptés séparément');
+ $('detailZoneMetrics').innerHTML+=metric('Alertes de la chaîne de commandement',fmt(commandAlertExercises('emiz').filter(x=>zoneCode(x)===detailZoneCode).length),'Exercices réalisés, comptés séparément')+metric('Exercices joués par l’EMIZ',fmt(playerStat(territoryKey(r)).real),PLAYER_NOTE+' · '+fmt(playerStat(territoryKey(r)).planned)+' programmé(s)');
  $('detailZoneWatch').textContent=atRisk+' département(s) sous l’objectif prévisionnel · '+fmt(departmentLate)+' exercice(s) départemental(aux) en retard.';
  const sorted=ds.map(x=>({r:x,s:stat(x)})).sort((a,b)=>Number(a.s.forecast>=a.s.goal)-Number(b.s.forecast>=b.s.goal)||territoryName(a.r).localeCompare(territoryName(b.r),'fr'));
- $('detailZoneDepartments').innerHTML='<div class="table-wrap"><table class="table"><thead><tr><th>Département</th><th class="num">Réalisés</th><th class="num">Programmés</th><th class="num">Objectif</th><th>Situation</th></tr></thead><tbody>'+
- sorted.map(({r,s})=>'<tr><td>'+esc(territoryName(r))+'</td><td class="num">'+fmt(s.real)+'</td><td class="num">'+fmt(s.planned)+'</td><td class="num">'+fmt(s.goal)+'</td><td>'+esc(s.real>=s.goal?'Atteint':s.forecast>=s.goal?'Prévu':'À atteindre')+'</td></tr>').join('')+'</tbody></table></div>';
+ $('detailZoneDepartments').innerHTML='<div class="table-wrap"><table class="table"><thead><tr><th>Département</th><th class="num">Réalisés</th><th class="num">Programmés</th><th class="num">Joués</th><th class="num">Objectif</th><th>Situation</th></tr></thead><tbody>'+
+ sorted.map(({r,s})=>'<tr><td>'+esc(territoryName(r))+'</td><td class="num">'+fmt(s.real)+'</td><td class="num">'+fmt(s.planned)+'</td><td class="num">'+fmt(playerStat(territoryKey(r)).real)+'</td><td class="num">'+fmt(s.goal)+'</td><td>'+esc(s.real>=s.goal?'Atteint':s.forecast>=s.goal?'Prévu':'À atteindre')+'</td></tr>').join('')+'</tbody></table></div>';
  $('detailZoneThemes').innerHTML=objectiveCoverageRows(r,'emiz');
  const deptKeys=new Set(ds.map(territoryKey)),deptEx=realizedExercises('dept').filter(x=>deptKeys.has(territoryKey(x)));
  $('detailZoneRisks').innerHTML=totalBar('Exercices propres à l’EMIZ',grouped(own,riskType))+totalBar('Exercices des départements',grouped(deptEx,riskType));
