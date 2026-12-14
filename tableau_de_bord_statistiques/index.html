@@ -1050,8 +1050,15 @@ function comparisonYear(year){
    return {code:objectiveCode(o),label:objectiveName(o),reported:evaluated.filter(x=>x!=='missing').length,
       done:evaluated.filter(x=>x==='done').length};
  });
+ const omDept=dept.filter(isOverseasRow),omZone=zone.filter(isOverseasRow),omItems=indicatorDept.filter(isOverseasRow).map(r=>[r,4]).concat(indicatorZone.filter(isOverseasRow).map(r=>[r,2]));
+ const omReal=exr=>exr.filter(r=>exerciseStatus(r)==='realise'),omMoney=money.filter(isOverseasRow),omRealRows=omReal(omDept).concat(omReal(omZone));
+ const om={dept:breakdown(omDept),zone:breakdown(omZone),
+   goals:omItems.length?{reached:omItems.filter(([r,g])=>(realByKey.get(territoryKey(r))||0)>=(number(cell(r,['Objectif','Objectif_annuel']))||g)).length,total:omItems.length}:null,
+   commandAlerts:commandAlertExercises('dept',year).filter(isOverseasRow).length+commandAlertExercises('emiz',year).filter(isOverseasRow).length,
+   riskCounts:grouped(omRealRows,riskType),typeCounts:grouped(omRealRows,exerciseType),
+   money:{available:omMoney.length>0,...financeSummary(omMoney)}};
  const result={
-   year,available:all.length>0,total:all.length,dept:dep,zone:zon,departmentGoals:objectiveStats(indicatorDept,4),
+   om,year,available:all.length>0,total:all.length,dept:dep,zone:zon,departmentGoals:objectiveStats(indicatorDept,4),
    zoneGoals:objectiveStats(indicatorZone,2),qualDept:goals('dept',indicatorDept),qualZone:goals('emiz',indicatorZone),
    typeCounts:grouped(portfolio,exerciseType),riskCounts:grouped(portfolio,riskType),
    planCounts:grouped(portfolio.filter(r=>planName(r)!=='Non renseigné'),planName),
@@ -1455,6 +1462,18 @@ function renderComparison(){
      {label:'Départements à l’objectif annuel',value:d=>d.departmentGoals?share(d.departmentGoals.reached,d.departmentGoals.total):null,measure:d=>d.departmentGoals&&d.departmentGoals.total?pct(d.departmentGoals.reached,d.departmentGoals.total):null,trendUnit:'pts'},
      {label:'Zones à l’objectif annuel',value:d=>d.zoneGoals?share(d.zoneGoals.reached,d.zoneGoals.total):null,measure:d=>d.zoneGoals&&d.zoneGoals.total?pct(d.zoneGoals.reached,d.zoneGoals.total):null,trendUnit:'pts'}
    ],data,'Objectifs quantitatifs affichés lorsque les indicateurs annuels existent dans Grist.'),
+   compareTable('Activité outre-mer',[
+     {label:'Départements et collectivités · réalisés',value:d=>fmt(d.om.dept.real)},
+     {label:'Zones (Antilles, Sud océan Indien) · réalisés',value:d=>fmt(d.om.zone.real)},
+     {label:'Total outre-mer · réalisés',value:d=>fmt(d.om.dept.real+d.om.zone.real)},
+     {label:'Programmés',value:d=>fmt(d.om.dept.planned+d.om.zone.planned)},
+     {label:'Annulés',value:d=>fmt(d.om.dept.cancel+d.om.zone.cancel)},
+     {label:'Entités à l’objectif annuel',value:d=>d.om.goals?share(d.om.goals.reached,d.om.goals.total):null,measure:d=>d.om.goals&&d.om.goals.total?pct(d.om.goals.reached,d.om.goals.total):null,trendUnit:'pts'},
+     {label:'Alertes de la chaîne de commandement',value:d=>fmt(d.om.commandAlerts)},
+     {label:'Financement demandé',value:d=>d.om.money.available?euro(d.om.money.asked):null},
+     {label:'Financement reçu renseigné',value:d=>d.om.money.available?euro(d.om.money.received):null}
+   ],data,'Agrégat des départements, collectivités et zones ultramarines, y compris les territoires sans zone (Guyane, Polynésie française, Nouvelle-Calédonie, Saint-Pierre-et-Miquelon). Ces exercices sont aussi inclus dans les totaux départementaux et zonaux ci-dessus.'),
+   compareTable('Risques des exercices réalisés outre-mer',compareRanking('riskCounts',data.map(d=>({...d,riskCounts:d.om.riskCounts}))),data.map(d=>({...d,riskCounts:d.om.riskCounts}))),
    compareTable('Activité des exercices',[
      {label:'Départements · programmés',value:d=>fmt(d.dept.planned)},
      {label:'Départements · annulés',value:d=>fmt(d.dept.cancel)},

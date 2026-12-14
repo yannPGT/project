@@ -9,6 +9,10 @@
 - Convention proposée, à valider lors d’une évolution : V2.1 pour une évolution fonctionnelle compatible ; V3.0 pour une refonte majeure. Les corrections peuvent rester dans la version courante selon validation.
 - Le paramètre URL `?v=...` est un repère de cache indépendant du numéro de version fonctionnelle.
 
+## Comparaison des années : activité outre-mer — 14 décembre 2026 (V2.0 conservée)
+
+- Ajout : deux tableaux « Activité outre-mer » et « Risques des exercices réalisés outre-mer » dans la comparaison des années (2024 à 2026). Ils agrègent départements, collectivités et zones ultramarines : réalisés, programmés, annulés, entités à l’objectif, alertes de la chaîne de commandement, financement et risques, avec les tendances d’une année sur l’autre.
+
 ## Outre-mer sans zone et vue « Activité outre-mer » — 14 décembre 2026 (V2.0 conservée)
 
 - Correction : les territoires ultramarins sans zone de défense (Guyane, Polynésie française, Nouvelle-Calédonie, Saint-Pierre-et-Miquelon) saisis au niveau « zone » dans SYNAPSE (ex. ZD-GUYANE en 2026) étaient exclus à la fois des statistiques départementales et zonales. Ils sont désormais comptés comme départements et collectivités, sous leur code territorial (973, 987, 988, 975), ce qui rétablit la continuité avec les années antérieures.
