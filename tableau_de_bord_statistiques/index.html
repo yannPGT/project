@@ -532,12 +532,11 @@ function territoryIndicators(year,kind){
  const ledger=exerciseLedger(year),cached=ledger.indicatorRows?.[kind];if(cached?.source===S.ind)return cached.rows;
  const matches=r=>kind==='dept'?isDepartment(r):!isExcludedEmizZone(r)&&territoryClass(r)==='emiz';
  const map=new Map();
- for(const r of S.ind.filter(r=>yearOf(r)===String(year)&&matches(r))){
-  const k=territoryKey(r);
-  if(kind!=='dept'){map.set(k,r);continue}
-  const native=isDepartmentByType(r);
-  if(!native)r={...r,Type_niveau:'Collectivité',Objectif:4};
-  if(native||!map.has(k))map.set(k,r);
+ for(const src of S.ind.filter(r=>yearOf(r)===String(year)&&matches(r))){
+  const k=territoryKey(src);
+  if(kind!=='dept'){map.set(k,src);continue}
+  const native=isDepartmentByType(src),row=native?src:{...src,Type_niveau:'Collectivité',Objectif:4};
+  if(native||!map.has(k))map.set(k,row);
  }
  for(const r of kind==='dept'?ledger.organizers.concat(departmentalPlanExercises(year)):ledger.organizers){
   if(territoryClass(r)!==kind||(kind==='emiz'&&isExcludedEmizZone(r)))continue;
